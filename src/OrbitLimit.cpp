@@ -972,14 +972,42 @@ void popup() {
         started = 1;
     present();
 }
+constexpr auto runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+constexpr auto settingsKey = L"Software\\OrbitLimit";
+
+bool opensAtLogin() {
+    DWORD bytes = 0;
+    return RegGetValue(HKEY_CURRENT_USER, runKey, L"OrbitLimit", RRF_RT_REG_SZ,
+                       nullptr, nullptr, &bytes) == ERROR_SUCCESS && bytes > sizeof(wchar_t);
+}
+
+LSTATUS setOpenAtLogin(bool enable) {
+    if (!enable)
+        return RegDeleteKeyValue(HKEY_CURRENT_USER, runKey, L"OrbitLimit");
+    wstring command = L"\"" + exe + L"\"";
+    return RegSetKeyValue(HKEY_CURRENT_USER, runKey, L"OrbitLimit", REG_SZ, command.c_str(),
+                          DWORD((command.size() + 1) * sizeof(wchar_t)));
+}
+
+// Set the default once. Respect later changes in Orbit and Windows.
+void initializeLogin() {
+    DWORD initialized = 0, bytes = sizeof initialized;
+    if (RegGetValue(HKEY_CURRENT_USER, settingsKey, L"LoginInitialized", RRF_RT_REG_DWORD,
+                    nullptr, &initialized, &bytes) == ERROR_SUCCESS && initialized)
+        return;
+    if (!opensAtLogin() && setOpenAtLogin(true) != ERROR_SUCCESS)
+        return;
+    initialized = 1;
+    RegSetKeyValue(HKEY_CURRENT_USER, settingsKey, L"LoginInitialized", REG_DWORD,
+                   &initialized, sizeof initialized);
+}
+
 void menu() {
     POINT p;
     GetCursorPos(&p);
     HMENU m = CreatePopupMenu();
     AppendMenu(m, busy ? MF_GRAYED : MF_STRING, 1, L"Refresh now");
-    const wchar_t *key = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-    bool startup = RegGetValue(HKEY_CURRENT_USER, key, L"OrbitLimit", RRF_RT_REG_SZ, nullptr,
-                               nullptr, nullptr) == ERROR_SUCCESS;
+    bool startup = opensAtLogin();
     AppendMenu(m, startup ? MF_CHECKED : MF_STRING, 2, L"Open at login");
     AppendMenu(m, MF_SEPARATOR, 0, nullptr);
     AppendMenu(m, MF_STRING, 3, L"Quit Orbit");
@@ -990,10 +1018,7 @@ void menu() {
     if (selection == 1)
         refresh();
     if (selection == 2) {
-        wstring v = L"\"" + exe + L"\"";
-        auto err = startup ? RegDeleteKeyValue(HKEY_CURRENT_USER, key, L"OrbitLimit")
-                           : RegSetKeyValue(HKEY_CURRENT_USER, key, L"OrbitLimit", REG_SZ,
-                                            v.c_str(), DWORD((v.size() + 1) * 2));
+        auto err = setOpenAtLogin(!startup);
         if (err)
             MessageBox(wnd, L"Could not update login settings.", L"Orbit", MB_ICONWARNING);
     }
@@ -1311,6 +1336,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     ni.uID = 1;
     ni.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
     ni.uCallbackMessage = Tray;
+    initializeLogin();
     historyFile(true);
     if (!history.empty() && cycle > time(nullptr)) {
         dataNow = {history.back().p, cycle, history.back().t, profile};

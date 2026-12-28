@@ -21,7 +21,7 @@ Orbit puts your remaining weekly Codex allowance next to the clock. Hover for th
 
 1. Sign in to the Codex desktop app on Windows 11.
 2. [Download Orbit](https://github.com/web3gxd/codex-orbit/releases/latest/download/Orbit-Windows-x64.zip), unzip it and run **OrbitLimit.exe**.
-3. Drag the ring from the hidden icons menu to your taskbar. Right-click it to enable **Open at login**.
+3. Drag the ring from the hidden icons menu to your taskbar. Orbit starts quietly in the tray when you sign in. To turn this off, right-click the ring and uncheck **Open at login**.
 
 Orbit checks every five minutes through the installed Codex CLI. Checks make no model calls. If your CLI lives elsewhere, set `ORBIT_CODEX_EXE` to the full path of `codex.exe` before starting Orbit.
 
