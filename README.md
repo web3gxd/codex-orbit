@@ -29,7 +29,9 @@ Orbit checks every five minutes through the installed Codex CLI. Checks make no 
 
 - **Daily budget** divides your balance by the time left until reset.
 - **Forecast** uses your average spend after at least 30 minutes and two drops in the balance.
-- **Quiet alerts** cover regular and banked reset announcements from [Codex Resets](https://codex-resets.com/). Orbit never redeems a reset.
+- **Reset alerts** distinguish announcements from [Codex Resets](https://codex-resets.com/) from a new weekly window on your own account. Orbit never redeems a banked reset.
+
+Windows notifications play a soft half-second chime. Right-click the ring and choose **Test notification** to hear it. Uncheck **Notification sound** to keep the banners silent. A red dot marks unread reset news until you open the panel.
 
 Want to stop a script at 15% remaining? [OrbitCtl](docs/controls.md) can supervise it or watch a chat’s token budget.
 
@@ -38,7 +40,7 @@ Want to stop a script at 15% remaining? [OrbitCtl](docs/controls.md) can supervi
 
 Orbit reads the signed-in account and weekly usage through the local Codex app server. It fetches public announcements from [Codex Resets](https://codex-resets.com/) separately, without sending account or chat data there.
 
-State lives in `%LOCALAPPDATA%\OrbitLimit`, including a local profile hash, usage samples, alert IDs and task counters. OrbitCtl reads token events from the selected local session. It does not copy chat messages into its status files.
+State lives in `%LOCALAPPDATA%\OrbitLimit`, including a local profile hash, usage samples, alert IDs and task counters. Sound and startup preferences are stored under `HKCU\Software\OrbitLimit`. OrbitCtl reads token events from the selected local session. It does not copy chat messages into its status files.
 
 </details>
 

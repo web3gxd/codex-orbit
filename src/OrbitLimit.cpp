@@ -2,12 +2,18 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
 #include <winhttp.h>
 #include <shellapi.h>
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
+#include <winrt/Windows.UI.Notifications.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.Shell.h>
 #include <string>
 #include <ctime>
 #include <cmath>
@@ -194,7 +200,7 @@ void historyFile(bool read) {
         return;
     if (read) {
         PointInTime v{};
-        if (fscanf_s(f, "%lld %zu", &cycle, &profile) == 2 && cycle > time(nullptr) &&
+        if (fscanf_s(f, "%lld %zu", &cycle, &profile) == 2 && cycle > time(nullptr) - 86400 &&
             cycle <= time(nullptr) + 605100) {
             while (fscanf_s(f, "%lld %d", &v.t, &v.p) == 2) {
                 if (v.t < cycle - 604860 || v.t > time(nullptr) || v.p < 0 || v.p > 100 ||
@@ -326,6 +332,8 @@ void arc(Graphics &g, RectF box, float width, bool tiny) {
     else
         g.DrawArc(&line, box, -90.f, 3.6f * p);
 }
+size_t pendingReset = 0;
+wstring pendingText;
 void drawTray(Bitmap &bmp, int n) {
     int z = n * 4;
     Bitmap hi(z, z, PixelFormat32bppPARGB);
@@ -339,6 +347,11 @@ void drawTray(Bitmap &bmp, int n) {
         if (leftNow() >= 0) {
             SolidBrush dot(failed ? Color(0xff979797) : tone(true, true));
             g.FillEllipse(&dot, z * .367f, z * .367f, z * .266f, z * .266f);
+        }
+        if (pendingReset) {
+            SolidBrush edge(dark ? Color(0xff17181b) : Color(0xffffffff)), badge(Color(0xffff4055));
+            g.FillEllipse(&edge, z * .51f, 0.f, z * .49f, z * .49f);
+            g.FillEllipse(&badge, z * .58f, z * .07f, z * .35f, z * .35f);
         }
     }
     BitmapData a{}, b{};
@@ -362,7 +375,7 @@ void drawTray(Bitmap &bmp, int n) {
 void icon(bool add = false) {
     static int last = -99999;
     int n = GetSystemMetricsForDpi(SM_CXSMICON, GetDpiForSystem());
-    int state = n * 1024 + leftNow() * 4 + dark * 2 + failed;
+    int state = (pendingReset ? 1000000 : 0) + n * 1024 + leftNow() * 4 + dark * 2 + failed;
     ni.uFlags = NIF_TIP | NIF_MESSAGE;
     if (add || last != state) {
         Bitmap bmp(n, n, PixelFormat32bppPARGB);
@@ -379,6 +392,8 @@ void icon(bool add = false) {
                dateOf(dataNow.stamp, false);
     if (failed)
         tip += L"\nUpdate failed";
+    if (pendingReset)
+        tip = L"● " + pendingText + L"\n" + tip;
     wcsncpy_s(ni.szTip, tip.c_str(), _TRUNCATE);
     bool retry = !Shell_NotifyIcon(add ? NIM_ADD : NIM_MODIFY, &ni) && !add;
     if (ni.hIcon)
@@ -524,6 +539,228 @@ struct Seen {
         return 0;
     }
 } seen;
+void saveEvents() {
+    auto path = folder + L"\\events.bin";
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, (path + L".tmp").c_str(), L"wb"))
+        return;
+    bool ok = fwrite(seen.keys, sizeof seen.keys, 1, f) &&
+              fwrite(&seen.pos, sizeof seen.pos, 1, f) &&
+              fwrite(&pendingReset, sizeof pendingReset, 1, f);
+    if (!fclose(f) && ok)
+        MoveFileEx((path + L".tmp").c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+}
+void acknowledge() {
+    if (!pendingReset || !news.updated || offline)
+        return;
+    pendingReset = 0;
+    pendingText.clear();
+    saveEvents();
+    icon();
+}
+constexpr auto appId = L"OrbitLimit.Desktop";
+
+void registerToasts() {
+    const wchar_t *key = L"Software\\Classes\\AppUserModelId\\OrbitLimit.Desktop";
+    auto put = [&](const wchar_t *name, const wstring &value) {
+        RegSetKeyValue(HKEY_CURRENT_USER, key, name, REG_SZ, value.c_str(),
+                       DWORD((value.size() + 1) * sizeof(wchar_t)));
+    };
+    put(L"DisplayName", L"Orbit");
+    wstring image = folder + L"\\Orbit.png";
+    if (GetFileAttributes(image.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        Bitmap logo(96, 96, PixelFormat32bppARGB);
+        {
+            Graphics g(&logo);
+            g.SetSmoothingMode(SmoothingModeAntiAlias);
+            g.Clear(Color(0, 0, 0, 0));
+            SolidBrush base(Color(0xff15263a));
+            g.FillEllipse(&base, 0, 0, 96, 96);
+            Pen track(Color(0xff3d5067), 12.f);
+            g.DrawEllipse(&track, 15, 15, 66, 66);
+            LinearGradientBrush fill(Point(48, 11), Point(48, 85), Color(0xff5d92ff),
+                                     Color(0xff55ffcd));
+            Pen band(&fill, 12.f);
+            band.SetLineCap(LineCapRound, LineCapRound, DashCapRound);
+            g.DrawArc(&band, 15, 15, 66, 66, -90, 270);
+            SolidBrush dot(Color(0xffffffff));
+            g.FillEllipse(&dot, 12, 45, 6, 6);
+        }
+        CLSID png{0x557cf406, 0x1a04, 0x11d3, {0x9a, 0x73, 0, 0, 0xf8, 0x1e, 0xf3, 0x2e}};
+        logo.Save(image.c_str(), &png);
+    }
+    put(L"IconUri", image);
+    put(L"IconBackgroundColor", L"Transparent");
+}
+// A short water-drop sound. Build it on demand, keep the buffer alive for async playback.
+constexpr auto settingsKey = L"Software\\OrbitLimit";
+constexpr int sampleRate = 24000;
+struct Chime {
+    char riff[4] = {'R', 'I', 'F', 'F'};
+    uint32_t size = 36 + sampleRate;
+    char fmt[8] = {'W', 'A', 'V', 'E', 'f', 'm', 't', ' '};
+    uint32_t formatSize = 16;
+    uint16_t pcm = 1, channels = 1;
+    uint32_t rate = sampleRate, bytesPerSecond = sampleRate * 2;
+    uint16_t align = 2, bits = 16;
+    char data[4] = {'d', 'a', 't', 'a'};
+    uint32_t length = sampleRate;
+    int16_t samples[sampleRate / 2];
+    Chime() {
+        constexpr double tau = 6.283185307179586;
+        for (int i = 0; i < sampleRate / 2; i++) {
+            double t = double(i) / sampleRate;
+            double attack = min(1., t / .032), fade = min(1., (.5 - t) / .10);
+            double envelope = .5 * (1 - cos(attack * tau / 2)) * fade * fade * exp(-9 * t);
+            double phase = tau * (622 * t - 2.85 * (1 - exp(-t / .033)));
+            samples[i] = int16_t(4900 * envelope *
+                                 (sin(phase) + .14 * sin(phase * 1.52) * exp(-6 * t) +
+                                  .06 * sin(phase * 2.08) * exp(-14 * t)));
+        }
+    }
+};
+static_assert(sizeof(Chime) == 44 + sampleRate);
+const Chime &drop() {
+    static const Chime buffer;
+    return buffer;
+}
+bool soundOn() {
+    DWORD enabled = 1, bytes = sizeof enabled;
+    return RegGetValue(HKEY_CURRENT_USER, settingsKey, L"Sound", RRF_RT_REG_DWORD, nullptr,
+                       &enabled, &bytes) != ERROR_SUCCESS ||
+           enabled != 0;
+}
+void playDrop(bool preview) {
+    if (!soundOn())
+        return;
+    if (!preview) {
+        QUERY_USER_NOTIFICATION_STATE state{};
+        if (SUCCEEDED(SHQueryUserNotificationState(&state)) && state != QUNS_ACCEPTS_NOTIFICATIONS)
+            return;
+        try {
+            auto focus = winrt::Windows::UI::Shell::FocusSessionManager::GetDefault();
+            if (focus && focus.IsFocusActive())
+                return;
+        } catch (const winrt::hresult_error &) {
+        }
+        try {
+            using namespace winrt::Windows::UI::Notifications;
+            if (ToastNotificationManager::CreateToastNotifier(appId).Setting() !=
+                NotificationSetting::Enabled)
+                return;
+        } catch (const winrt::hresult_error &) {
+        }
+    }
+    PlaySoundW(reinterpret_cast<LPCWSTR>(&drop()), nullptr,
+               SND_MEMORY | SND_ASYNC | SND_NODEFAULT | SND_NOSTOP | SND_SYSTEM);
+}
+
+bool showToast(const wstring &title, const wstring &body, const wchar_t *tag, bool reset) {
+    using namespace winrt::Windows::UI::Notifications;
+    try {
+        auto notifier = ToastNotificationManager::CreateToastNotifier(appId);
+        // Setting() can throw ERROR_NOT_FOUND before the first toast. Windows enforces user
+        // preferences.
+        winrt::Windows::Data::Xml::Dom::XmlDocument xml;
+        wstring root =
+            reset ? L"<toast activationType=\"protocol\" launch=\"https://codex-resets.com/\">"
+                  : L"<toast>";
+        xml.LoadXml(
+            root +
+            L"<visual><binding template=\"ToastGeneric\"><text/><text/></binding></visual><audio "
+            L"silent=\"true\"/></toast>");
+        auto textNodes = xml.GetElementsByTagName(L"text");
+        textNodes.Item(0).InnerText(title);
+        textNodes.Item(1).InnerText(body);
+        ToastNotification toast(xml);
+        toast.Tag(tag);
+        toast.Group(L"orbit");
+        notifier.Show(toast);
+        playDrop(wcscmp(tag, L"test") == 0);
+        return true;
+    } catch (const winrt::hresult_error &) {
+        return false;
+    }
+}
+struct ResetAlert {
+    size_t key = 0;
+    time_t window = 0, detected = 0;
+    int sent = 0;
+    bool matches(const Sample &s) const { return key == s.key && window == s.reset; }
+    bool sameAnnouncement(const Event &e) const {
+        return sent && !e.bank && !e.id.empty() && e.at && llabs(e.at - detected) <= 3600;
+    }
+} personal;
+void alertFile(bool read) {
+    const auto path = folder + L"\\reset-alert.txt", tmp = path + L".tmp";
+    FILE *f = nullptr;
+    if (_wfopen_s(&f, read ? path.c_str() : tmp.c_str(), read ? L"rb" : L"wb"))
+        return;
+    if (read) {
+        ResetAlert a;
+        if (fscanf_s(f, "%zu %lld %lld %d", &a.key, &a.window, &a.detected, &a.sent) == 4 &&
+            a.window > time(nullptr) && a.detected <= time(nullptr) && a.detected > 0)
+            personal = a;
+        fclose(f);
+    } else {
+        int n = fprintf(f, "%zu %lld %lld %d\n", personal.key, personal.window, personal.detected,
+                        personal.sent);
+        if (!fclose(f) && n > 0)
+            MoveFileEx(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    }
+}
+bool resetDetected(const Sample &previous, const Sample &current) {
+    if (previous.left < 0 || current.left < 0 || previous.key != current.key ||
+        current.reset <= previous.reset)
+        return false;
+    // Scheduled rollover or an early reset with a replenished balance.
+    return previous.reset <= current.stamp || current.left > previous.left;
+}
+void checkPersonal(const Sample &previous, const Sample &current) {
+    if (!personal.matches(current) && resetDetected(previous, current)) {
+        personal = {current.key, current.reset, current.stamp, 0};
+        alertFile(false);
+    }
+    if (!personal.matches(current) || personal.sent || current.stamp - personal.detected > 86400)
+        return;
+    auto body = L"Available now: " + to_wstring(current.left) + L"%. Next reset: " +
+                dateOf(current.reset, true) + L".";
+    if (showToast(L"Your Codex limit has reset", body, L"personal", false)) {
+        personal.sent = 1;
+        alertFile(false);
+        try {
+            if (personal.sameAnnouncement(news.plan))
+                winrt::Windows::UI::Notifications::ToastNotificationManager::History().Remove(
+                    L"scheduled", L"orbit", appId);
+        } catch (...) {
+        }
+    }
+}
+bool notifyReset(int action) {
+    auto e = action == 1 ? news.latest : news.plan;
+    wstring title = e.type() + (action == 1 ? L" Codex reset" : L" reset scheduled");
+    wstring body = action == 2 ? (e.at ? dateOf(e.at, true) : wstring(L"Time to be announced"))
+                   : e.bank
+                       ? L"Banked reset announced. Check your balance in Codex."
+                       : L"A global reset was announced. Your balance may take time to update.";
+    if (action == 2)
+        title = e.bank ? L"Banked Codex reset coming up" : L"Codex reset coming up";
+    return showToast(title, body + L"\nCodex Resets", action == 2 ? L"scheduled" : L"confirmed",
+                     true);
+}
+size_t unreadKey(const News &feed, size_t previous, int action, bool legacy, time_t now) {
+    if (action == 1)
+        return feed.latest.key(false);
+    if (action == 2)
+        return feed.plan.key(true);
+    if (!feed.plan.id.empty() &&
+        (previous == feed.plan.key(true) || (legacy && feed.plan.at > now)))
+        return feed.plan.key(true);
+    if (!feed.latest.id.empty() && previous == feed.latest.key(false) &&
+        now - feed.latest.at < 86400)
+        return previous;
+    return 0;
+}
 void receive() {
     fetching = false;
     try {
@@ -535,33 +772,51 @@ void receive() {
     }
     auto path = folder + L"\\events.bin";
     FILE *f = nullptr;
+    bool legacy = false;
+    bool initIcon = seen.initialized;
     if (!seen.initialized && !_wfopen_s(&f, path.c_str(), L"rb")) {
-        if (fread(seen.keys, sizeof seen.keys, 1, f) && fread(&seen.pos, sizeof seen.pos, 1, f))
+        if (fread(seen.keys, sizeof seen.keys, 1, f) && fread(&seen.pos, sizeof seen.pos, 1, f)) {
             seen.initialized = true;
+            legacy = !fread(&pendingReset, sizeof pendingReset, 1, f);
+        }
         fclose(f);
     }
-    unsigned old = seen.pos;
-    bool init = seen.initialized;
-    int action = seen.decide(news, time(nullptr));
-    if ((!init || old != seen.pos) && !_wfopen_s(&f, (path + L".tmp").c_str(), L"wb")) {
-        fwrite(seen.keys, sizeof seen.keys, 1, f);
-        fwrite(&seen.pos, sizeof seen.pos, 1, f);
-        if (!fclose(f))
-            MoveFileEx((path + L".tmp").c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    Seen next = seen;
+    auto now = time(nullptr);
+    int action = next.decide(news, now);
+    // Keep general announcements in the panel. Report a regular reset when the account confirms it.
+    if (action == 1 && !news.latest.bank) {
+        if (personal.sameAnnouncement(news.latest))
+            action = 0;
+        else if (now - news.latest.at < 900) {
+            next = seen;
+            action = 0;
+        }
     }
-    if (!action)
-        return;
-    auto e = action == 1 ? news.latest : news.plan;
-    wstring title = e.type() + (action == 1 ? L" Codex reset" : L" reset scheduled");
-    wstring body = action == 2 ? (e.at ? dateOf(e.at, true) : wstring(L"Time to be announced"))
-                   : e.bank
-                       ? L"Banked reset announced. Check your balance in Codex."
-                       : L"A global reset was announced. Your balance may take time to update.";
-    NOTIFYICONDATAW toast{sizeof toast, wnd, 1, NIF_INFO};
-    toast.dwInfoFlags = NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME | NIIF_INFO;
-    wcscpy_s(toast.szInfoTitle, title.c_str());
-    wcscpy_s(toast.szInfo, (body + L"\nCodex Resets").c_str());
-    Shell_NotifyIcon(NIM_MODIFY, &toast);
+    if (action == 2 && personal.sameAnnouncement(news.plan))
+        action = 0;
+
+    size_t old = pendingReset;
+    pendingReset = unreadKey(news, old, action, legacy, now);
+    if (IsWindowVisible(wnd))
+        pendingReset = 0;
+    if (pendingReset) {
+        bool plan = pendingReset == news.plan.key(true);
+        auto &e = plan ? news.plan : news.latest;
+        pendingText = e.type() + (plan ? L" reset scheduled" : L" reset announced");
+        if (e.at)
+            pendingText += L" · " + dateOf(e.at, true);
+    }
+    if (legacy || !initIcon || old != pendingReset)
+        icon();
+    // A failed shell submission stays eligible for the next feed check.
+    bool accepted = !action || notifyReset(action);
+    bool changed =
+        legacy || old != pendingReset || !seen.initialized || (accepted && next.pos != seen.pos);
+    if (accepted)
+        seen = next;
+    if (changed && seen.initialized)
+        saveEvents();
 }
 void site() {
     ShellExecute(wnd, L"open", L"https://codex-resets.com/", nullptr, nullptr, SW_SHOWNORMAL);
@@ -570,6 +825,8 @@ wstring schedule() {
     if (offline || !news.updated || time(nullptr) - news.updated > 660)
         return fetching ? L"Checking announcements…" : L"Announcements unavailable";
     auto &e = news.plan;
+    if (personal.matches(dataNow) && personal.sameAnnouncement(e))
+        return L"Your account has already reset";
     if (e.id.empty())
         return news.watch ? L"Possible reset · unconfirmed" : L"No upcoming reset announced";
     if (e.at && e.at <= time(nullptr))
@@ -971,14 +1228,16 @@ void popup() {
     if (motion && SetTimer(wnd, 2, 16, nullptr))
         started = 1;
     present();
+    if (IsWindowVisible(wnd))
+        acknowledge();
 }
 constexpr auto runKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr auto settingsKey = L"Software\\OrbitLimit";
 
 bool opensAtLogin() {
     DWORD bytes = 0;
-    return RegGetValue(HKEY_CURRENT_USER, runKey, L"OrbitLimit", RRF_RT_REG_SZ,
-                       nullptr, nullptr, &bytes) == ERROR_SUCCESS && bytes > sizeof(wchar_t);
+    return RegGetValue(HKEY_CURRENT_USER, runKey, L"OrbitLimit", RRF_RT_REG_SZ, nullptr, nullptr,
+                       &bytes) == ERROR_SUCCESS &&
+           bytes > sizeof(wchar_t);
 }
 
 LSTATUS setOpenAtLogin(bool enable) {
@@ -992,14 +1251,15 @@ LSTATUS setOpenAtLogin(bool enable) {
 // Set the default once. Respect later changes in Orbit and Windows.
 void initializeLogin() {
     DWORD initialized = 0, bytes = sizeof initialized;
-    if (RegGetValue(HKEY_CURRENT_USER, settingsKey, L"LoginInitialized", RRF_RT_REG_DWORD,
-                    nullptr, &initialized, &bytes) == ERROR_SUCCESS && initialized)
+    if (RegGetValue(HKEY_CURRENT_USER, settingsKey, L"LoginInitialized", RRF_RT_REG_DWORD, nullptr,
+                    &initialized, &bytes) == ERROR_SUCCESS &&
+        initialized)
         return;
     if (!opensAtLogin() && setOpenAtLogin(true) != ERROR_SUCCESS)
         return;
     initialized = 1;
-    RegSetKeyValue(HKEY_CURRENT_USER, settingsKey, L"LoginInitialized", REG_DWORD,
-                   &initialized, sizeof initialized);
+    RegSetKeyValue(HKEY_CURRENT_USER, settingsKey, L"LoginInitialized", REG_DWORD, &initialized,
+                   sizeof initialized);
 }
 
 void menu() {
@@ -1009,6 +1269,8 @@ void menu() {
     AppendMenu(m, busy ? MF_GRAYED : MF_STRING, 1, L"Refresh now");
     bool startup = opensAtLogin();
     AppendMenu(m, startup ? MF_CHECKED : MF_STRING, 2, L"Open at login");
+    AppendMenu(m, soundOn() ? MF_CHECKED : MF_STRING, 5, L"Notification sound");
+    AppendMenu(m, MF_STRING, 4, L"Test notification");
     AppendMenu(m, MF_SEPARATOR, 0, nullptr);
     AppendMenu(m, MF_STRING, 3, L"Quit Orbit");
     SetForegroundWindow(wnd);
@@ -1022,6 +1284,16 @@ void menu() {
         if (err)
             MessageBox(wnd, L"Could not update login settings.", L"Orbit", MB_ICONWARNING);
     }
+    if (selection == 5) {
+        DWORD enabled = soundOn() ? 0 : 1;
+        if (RegSetKeyValue(HKEY_CURRENT_USER, settingsKey, L"Sound", REG_DWORD, &enabled,
+                           sizeof enabled))
+            MessageBox(wnd, L"Could not save your sound preference.", L"Orbit", MB_ICONWARNING);
+    }
+    if (selection == 4 && !showToast(L"Orbit notifications",
+                                     L"Reset and budget alerts will appear here.", L"test", false))
+        MessageBox(wnd, L"Check the Windows notification settings for Orbit.", L"Orbit",
+                   MB_ICONINFORMATION);
     if (selection == 3)
         DestroyWindow(wnd);
 }
@@ -1058,6 +1330,10 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM w, LPARAM l) {
         busy = false;
         failed = incoming.left < 0;
         if (!failed) {
+            if (!history.empty())
+                checkPersonal({history.back().p, cycle, history.back().t, profile}, incoming);
+            else
+                checkPersonal({}, incoming);
             bool changed = history.empty() || cycle != incoming.reset || profile != incoming.key ||
                            history.back().p != incoming.left;
             dataNow = incoming;
@@ -1074,14 +1350,10 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_APP + 10:
         refresh();
         return 0;
-    case WM_APP + 11: {
-        NOTIFYICONDATAW notice{sizeof notice, wnd, 1, NIF_INFO};
-        notice.dwInfoFlags = NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME | NIIF_INFO;
-        wcscpy_s(notice.szInfoTitle, L"Orbit · Budget reached");
-        wcscpy_s(notice.szInfo, L"Task budget reached. Run OrbitCtl check for details.");
-        Shell_NotifyIcon(NIM_MODIFY, &notice);
+    case WM_APP + 11:
+        showToast(L"Budget reached", L"Task budget reached. Run OrbitCtl check for details.",
+                  L"budget", false);
         return 0;
-    }
     case Tray:
         if (l == WM_LBUTTONUP || l == NIN_KEYSELECT) {
             if (IsWindowVisible(h))
@@ -1091,8 +1363,6 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM w, LPARAM l) {
         }
         if (l == WM_RBUTTONUP)
             menu();
-        if (l == NIN_BALLOONUSERCLICK)
-            site();
         return 0;
     case WM_ACTIVATE:
         if (LOWORD(w) == WA_INACTIVE)
@@ -1176,6 +1446,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
         return 1;
     if (wstring(args) == L"--test") {
         winrt::init_apartment();
+        const auto &cue = drop();
+        int peak = 0;
+        for (auto v : cue.samples)
+            peak = max(peak, abs(int(v)));
+        assert(peak > 2000 && peak < 6000 && cue.samples[0] == 0 &&
+               cue.samples[sampleRate / 2 - 1] == 0);
+        FILE *wav = nullptr;
+        assert(!_wfopen_s(&wav, L"Orbit.wav", L"wb"));
+        assert(fwrite(&cue, sizeof cue, 1, wav) == 1);
+        fclose(wav);
         auto obj = JsonObject::Parse(
             LR"({"primary":null,"secondary":{"windowDurationMins":10080,"usedPercent":87,"resetsAt":0}})");
         assert(parse(obj).left == -1);
@@ -1247,6 +1527,18 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
             r.latest = r.plan;
             r.plan = {};
             assert(track.decide(r, now) == 1);
+            auto pending = unreadKey(r, 0, 1, false, now);
+            assert(pending == r.latest.key(false) &&
+                   unreadKey(r, pending, 0, false, now) == pending);
+            assert(!unreadKey(r, 0, 0, false, now));
+            News scheduleTest{};
+            scheduleTest.plan = {L"plan", bank, now + 600};
+            Seen original = track, attempt = original;
+            assert(attempt.decide(scheduleTest, now) == 2);
+            assert(original.decide(scheduleTest, now) == 2);
+            assert(!original.decide(scheduleTest, now));
+            assert(unreadKey(scheduleTest, 0, 0, true, now) == scheduleTest.plan.key(true));
+            assert(!unreadKey(scheduleTest, 0, 0, false, now));
             Seen restart = track;
             assert(!restart.decide(r, now));
             r.latest = {L"another", bank, now - 90000};
@@ -1255,6 +1547,22 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
             assert(track.decide(r, now) == 2);
         }
         Sample oldWeek{12, now + 518400, now, 1}, newWeek{99, now + 604800, now, 1};
+        assert(resetDetected(oldWeek, newWeek));
+        assert(!resetDetected({}, newWeek) && !resetDetected(newWeek, oldWeek));
+        assert(!resetDetected(newWeek, newWeek) && !resetDetected(oldWeek, {}));
+        Sample testWeek = newWeek;
+        testWeek.key++;
+        assert(!resetDetected(oldWeek, testWeek));
+        testWeek = newWeek;
+        testWeek.reset = oldWeek.reset;
+        assert(!resetDetected(oldWeek, testWeek));
+        testWeek = oldWeek;
+        testWeek.reset = now - 1;
+        assert(resetDetected(testWeek, newWeek));
+        ResetAlert sent{newWeek.key, newWeek.reset, now, 1};
+        assert(sent.matches(newWeek) && !sent.matches(oldWeek));
+        assert(sent.sameAnnouncement({L"test", false, now + 1200}) &&
+               !sent.sameAnnouncement({L"test", true, now + 1200}));
         assert(acceptReading(oldWeek, newWeek, {}));
         assert(!acceptReading(newWeek, oldWeek, oldWeek));
         oldWeek.key = 2;
@@ -1336,7 +1644,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     ni.uID = 1;
     ni.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE;
     ni.uCallbackMessage = Tray;
+    registerToasts();
     initializeLogin();
+    alertFile(true);
     historyFile(true);
     if (!history.empty() && cycle > time(nullptr)) {
         dataNow = {history.back().p, cycle, history.back().t, profile};
