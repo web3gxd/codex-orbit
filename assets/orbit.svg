@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="348" viewBox="0 0 1280 348" role="img" aria-labelledby="title">
+<title id="title">Orbit — Your Codex week, at a glance.</title>
+<defs>
+ <linearGradient id="space" x2="1" y2=".35"><stop stop-color="#0d1327"/><stop offset=".58" stop-color="#142440"/><stop offset="1" stop-color="#10323b"/></linearGradient>
+ <radialGradient id="sky"><stop stop-color="#1b7189" stop-opacity=".73"/><stop offset="1" stop-color="#172a51" stop-opacity="0"/></radialGradient>
+ <linearGradient id="ring" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#8391ff"/><stop offset=".46" stop-color="#43cdff"/><stop offset="1" stop-color="#56ffcf"/></linearGradient>
+ <linearGradient id="planet" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#345a87"/><stop offset=".8" stop-color="#132139"/></linearGradient>
+ <path id="star" d="M0 -12 Q1 0 12 0 Q1 1 0 12 Q-1 1 -12 0 Q-1 -1 0 -12Z"/>
+ <clipPath id="frame"><rect width="1280" height="348" rx="34"/></clipPath>
+</defs>
+<g clip-path="url(#frame)">
+<rect width="1280" height="348" fill="url(#space)"/>
+<ellipse cx="944" cy="180" rx="480" ry="296" fill="url(#sky)"/>
+<g fill="none" stroke="#abdbff" stroke-width="1.5" transform="rotate(-20 966 174)">
+ <ellipse cx="966" cy="174" rx="410" ry="148" opacity=".14"/>
+ <ellipse cx="966" cy="174" rx="332" ry="110" opacity=".24" stroke-dasharray="3 9"/>
+ <ellipse cx="966" cy="174" rx="249" ry="76" opacity=".35"/>
+</g>
+<g fill="#c2eaff">
+<circle cx="497" cy="15" r="1" opacity=".3"/>
+<circle cx="690" cy="63" r="1.45" opacity=".4"/>
+<circle cx="883" cy="173" r="1.9" opacity=".5"/>
+<circle cx="1076" cy="23" r="1" opacity=".6"/>
+<circle cx="1269" cy="257" r="1.45" opacity=".7"/>
+<circle cx="687" cy="231" r="1.9" opacity=".8"/>
+<circle cx="880" cy="267" r="1" opacity=".3"/>
+<circle cx="1073" cy="43" r="1.45" opacity=".4"/>
+<circle cx="1266" cy="203" r="1.9" opacity=".5"/>
+<circle cx="684" cy="103" r="1" opacity=".6"/>
+<circle cx="877" cy="65" r="1.45" opacity=".7"/>
+<circle cx="1070" cy="89" r="1.9" opacity=".8"/>
+<circle cx="1263" cy="175" r="1" opacity=".3"/>
+<circle cx="681" cy="323" r="1.45" opacity=".4"/>
+<circle cx="874" cy="211" r="1.9" opacity=".5"/>
+<circle cx="1067" cy="161" r="1" opacity=".6"/>
+<circle cx="1260" cy="173" r="1.45" opacity=".7"/>
+<circle cx="678" cy="247" r="1.9" opacity=".8"/>
+<circle cx="871" cy="61" r="1" opacity=".3"/>
+<circle cx="1064" cy="259" r="1.45" opacity=".4"/>
+<circle cx="1257" cy="197" r="1.9" opacity=".5"/>
+<circle cx="675" cy="197" r="1" opacity=".6"/>
+<circle cx="868" cy="259" r="1.45" opacity=".7"/>
+<circle cx="1061" cy="61" r="1.9" opacity=".8"/>
+<circle cx="1254" cy="247" r="1" opacity=".3"/>
+<circle cx="672" cy="173" r="1.45" opacity=".4"/>
+<circle cx="865" cy="161" r="1.9" opacity=".5"/>
+<circle cx="1058" cy="211" r="1" opacity=".6"/>
+<circle cx="1251" cy="323" r="1.45" opacity=".7"/>
+<circle cx="669" cy="175" r="1.9" opacity=".8"/>
+<circle cx="862" cy="89" r="1" opacity=".3"/>
+<circle cx="1055" cy="65" r="1.45" opacity=".4"/>
+<circle cx="1248" cy="103" r="1.9" opacity=".5"/>
+<circle cx="666" cy="203" r="1" opacity=".6"/>
+<circle cx="859" cy="43" r="1.45" opacity=".7"/>
+<circle cx="1052" cy="267" r="1.9" opacity=".8"/>
+<circle cx="1245" cy="231" r="1" opacity=".3"/>
+<circle cx="663" cy="257" r="1.45" opacity=".4"/>
+<circle cx="856" cy="23" r="1.9" opacity=".5"/>
+</g>
+<g fill="#b9fff0"><use href="#star" x="685" y="146"/><use href="#star" x="1136" y="245"/><use href="#star" x="808" y="58"/></g>
+<g transform="translate(966 174) rotate(-12)">
+ <circle r="102" fill="url(#planet)" stroke="#82ddff" stroke-opacity=".16" stroke-width="30"/>
+ <circle r="102" fill="none" stroke="url(#ring)" stroke-width="30" stroke-linecap="round" stroke-dasharray="503 641" transform="rotate(-90)"/>
+ <circle cx="-99.6" cy="-22" r="7" fill="#fff"/><circle cx="-99.6" cy="-22" r="3.5" fill="#246381"/>
+ <g fill="#efffff"><rect x="-36" y="-16" width="12" height="25" rx="6"/><rect x="24" y="-16" width="12" height="25" rx="6"/></g>
+ <path d="M-12 13 Q0 26 12 13" fill="none" stroke="#efffff" stroke-width="5" stroke-linecap="round"/>
+ <g fill="#ffb5ce" opacity=".85"><ellipse cx="-46" cy="13" rx="9" ry="5"/><ellipse cx="46" cy="13" rx="9" ry="5"/></g>
+</g>
+<circle cx="1199" cy="89" r="11" fill="#ffca88"/><circle cx="732" cy="259" r="6" fill="#94acff"/>
+<g font-family="Inter, -apple-system, Segoe UI, Arial, sans-serif">
+ <text x="84" y="88" font-size="18" font-weight="600" letter-spacing="4" fill="#74f6d5">WINDOWS TRAY APP</text>
+ <text x="77" y="207" font-size="118" font-weight="700" letter-spacing="-6" fill="#f7fcff">Orbit</text>
+ <text x="84" y="274" font-size="34" fill="#c8d7f0">Your Codex week, at a glance.</text>
+</g></g></svg>

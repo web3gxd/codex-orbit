@@ -1,0 +1,60 @@
+<p align="center">
+  <img src="assets/orbit.svg" width="100%" alt="Orbit • Your Codex week, at a glance.">
+</p>
+
+<p align="center">
+  <strong><a href="https://github.com/web3gxd/codex-orbit/releases/latest/download/Orbit-Windows-x64.zip">Download for Windows x64</a></strong>
+  &nbsp; · &nbsp; <a href="#quick-start">Quick start</a>
+  &nbsp; · &nbsp; <a href="docs/controls.md">Task budgets</a>
+  &nbsp; · &nbsp; <a href="LICENSE">MIT</a>
+</p>
+
+Orbit puts your remaining weekly Codex allowance next to the clock. Hover for the exact percentage. Click to see when your limit resets and whether your current pace will last.
+
+<p align="center">
+  <img src="assets/dark.png" width="43%" alt="Orbit in dark mode with 74% left">
+  &nbsp;
+  <img src="assets/light.png" width="43%" alt="Orbit in light mode with 13% left">
+</p>
+
+## Quick start
+
+1. Sign in to the Codex desktop app on Windows 11.
+2. [Download Orbit](https://github.com/web3gxd/codex-orbit/releases/latest/download/Orbit-Windows-x64.zip), unzip it and run **OrbitLimit.exe**.
+3. Drag the ring from the hidden icons menu to your taskbar. Right-click it to enable **Open at login**.
+
+Orbit checks every five minutes through the installed Codex CLI. Checks make no model calls. If your CLI lives elsewhere, set `ORBIT_CODEX_EXE` to the full path of `codex.exe` before starting Orbit.
+
+## A little help with pacing
+
+- **Daily budget** divides your balance by the time left until reset.
+- **Forecast** uses your average spend after at least 30 minutes and two drops in the balance.
+- **Quiet alerts** cover regular and banked reset announcements from [Codex Resets](https://codex-resets.com/). Orbit never redeems a reset.
+
+Want to stop a script at 15% remaining? [OrbitCtl](docs/controls.md) can supervise it or watch a chat’s token budget.
+
+<details>
+<summary>Privacy and local files</summary>
+
+Orbit reads the signed-in account and weekly usage through the local Codex app server. It fetches public announcements from [Codex Resets](https://codex-resets.com/) separately, without sending account or chat data there.
+
+State lives in `%LOCALAPPDATA%\OrbitLimit`, including a local profile hash, usage samples, alert IDs and task counters. OrbitCtl reads token events from the selected local session. It does not copy chat messages into its status files.
+
+</details>
+
+<details>
+<summary>Build and test</summary>
+
+Use Visual Studio 2022 Build Tools with Desktop development with C++ and the Windows 11 SDK. From the repository root in PowerShell, run
+
+```powershell
+.\build.cmd
+Start-Process .\build\OrbitLimit.exe -ArgumentList --test -Wait -PassThru
+python tests/test_guard.py
+```
+
+The two executables are in `build\`. Python is only needed for the guard tests. The UI test writes sample renders in its working directory.
+
+</details>
+
+Independent project by [web3gxd](https://github.com/web3gxd). Unaffiliated with OpenAI.
