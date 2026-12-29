@@ -6,6 +6,12 @@
 #pragma comment(lib, "winmm.lib")
 #include <winhttp.h>
 #include <shellapi.h>
+#include <shlobj.h>
+#include <shldisp.h>
+#include <exdisp.h>
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "oleaut32.lib")
+#pragma comment(lib, "uuid.lib")
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <winrt/Windows.Foundation.Collections.h>
@@ -58,6 +64,12 @@ struct Handle {
         h = nullptr;
     }
 };
+// The API can round the same weekly boundary differently on consecutive reads.
+void normalizeWindow(const Sample &previous, Sample &next) {
+    if (previous.key == next.key && previous.reset > next.stamp &&
+        llabs(previous.reset - next.reset) <= 2)
+        next.reset = previous.reset;
+}
 // A manual reset advances the end of the weekly window. Replicas may still return the old one.
 bool acceptReading(Sample current, Sample next, Sample prior) {
     if (next.left < 0)
@@ -147,6 +159,7 @@ Sample query() {
                             ? obj.GetNamedObject(L"rateLimitsByLimitId").GetNamedObject(L"codex")
                             : obj.GetNamedObject(L"rateLimits"));
                     result.key = key;
+                    normalizeWindow(dataNow, result);
                     if (result.left < 0) {
                         deadline = 0;
                         break;
@@ -1438,6 +1451,49 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM w, LPARAM l) {
     }
     return DefWindowProc(h, m, w, l);
 }
+// Ask the interactive desktop to launch this same executable. A Shell.Application
+// object created in the caller can still inherit the packaged host's context.
+bool openFromDesktop(const wstring &path, const wchar_t *flag) {
+    try {
+        using winrt::check_hresult;
+        using winrt::com_ptr;
+        com_ptr<IShellWindows> windows;
+        check_hresult(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER,
+                                       IID_PPV_ARGS(windows.put())));
+        VARIANT location{}, empty{};
+        location.vt = VT_I4;
+        location.lVal = CSIDL_DESKTOP;
+        long hwnd = 0;
+        com_ptr<IDispatch> desktop;
+        check_hresult(windows->FindWindowSW(&location, &empty, SWC_DESKTOP, &hwnd,
+                                            SWFO_NEEDDISPATCH, desktop.put()));
+        if (!desktop)
+            return false;
+        com_ptr<IShellBrowser> browser;
+        check_hresult(desktop.as<::IServiceProvider>()->QueryService(SID_STopLevelBrowser,
+                                                                     IID_PPV_ARGS(browser.put())));
+        com_ptr<IShellView> view;
+        check_hresult(browser->QueryActiveShellView(view.put()));
+        com_ptr<IDispatch> background;
+        check_hresult(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(background.put())));
+        com_ptr<IDispatch> app;
+        check_hresult(background.as<IShellFolderViewDual>()->get_Application(app.put()));
+        auto shell = app.as<IShellDispatch2>();
+        BSTR target = SysAllocString(path.c_str());
+        VARIANT args{};
+        args.vt = VT_BSTR;
+        args.bstrVal = SysAllocString(flag);
+        HRESULT result = target && args.bstrVal
+                             ? shell->ShellExecute(target, args, empty, empty, empty)
+                             : E_OUTOFMEMORY;
+        VariantClear(&args);
+        SysFreeString(target);
+        return result == S_OK;
+    } catch (const winrt::hresult_error &) {
+        return false;
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     GdiplusStartupInput input;
@@ -1547,6 +1603,23 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
             assert(track.decide(r, now) == 2);
         }
         Sample oldWeek{12, now + 518400, now, 1}, newWeek{99, now + 604800, now, 1};
+        for (int delta : {-2, -1, 0, 1, 2}) {
+            Sample shifted = newWeek;
+            shifted.reset += delta;
+            shifted.left--;
+            normalizeWindow(newWeek, shifted);
+            assert(shifted.reset == newWeek.reset && acceptReading(newWeek, shifted, {}));
+            assert(!resetDetected(newWeek, shifted));
+        }
+        Sample different = newWeek;
+        different.reset -= 300;
+        normalizeWindow(newWeek, different);
+        assert(!acceptReading(newWeek, different, {}));
+        different = newWeek;
+        different.key++;
+        different.reset++;
+        normalizeWindow(newWeek, different);
+        assert(different.reset == newWeek.reset + 1);
         assert(resetDetected(oldWeek, newWeek));
         assert(!resetDetected({}, newWeek) && !resetDetected(newWeek, oldWeek));
         assert(!resetDetected(newWeek, newWeek) && !resetDetected(oldWeek, {}));
@@ -1615,6 +1688,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     wchar_t path[32768];
     GetModuleFileName(nullptr, path, 32768);
     exe = path;
+    if (wstring(args) != L"--desktop" && GetEnvironmentVariable(L"CODEX_THREAD_ID", nullptr, 0)) {
+        if (openFromDesktop(exe, L"--desktop"))
+            return 0;
+        MessageBox(nullptr, L"Open OrbitLimit.exe from File Explorer to start Orbit outside Codex.",
+                   L"Orbit", MB_ICONINFORMATION);
+        return 4;
+    }
     GetEnvironmentVariable(L"LOCALAPPDATA", path, 32768);
     folder = wstring(path) + L"\\OrbitLimit";
     CreateDirectory(folder.c_str(), nullptr);
@@ -1626,6 +1706,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
     Handle lock{CreateMutex(nullptr, FALSE, L"Local\\OrbitLimitWeekly1")};
     if (GetLastError() == ERROR_ALREADY_EXISTS)
         return 0;
+    // Import only Orbit's own state, once, without overwriting existing desktop files.
+    const auto oldFolder =
+        wstring(path) + L"\\Packages\\OpenAI.Codex_2p2nqsd0c76g0\\LocalCache\\Local\\OrbitLimit";
+    if (GetFileAttributes((folder + L"\\status.json").c_str()) == INVALID_FILE_ATTRIBUTES) {
+        for (auto file : {L"week.txt", L"events.bin", L"reset-alert.txt"}) {
+            CopyFile((oldFolder + L"\\" + file).c_str(), (folder + L"\\" + file).c_str(), TRUE);
+        }
+    }
     WNDCLASS wc{};
     wc.hInstance = instance;
     wc.lpfnWndProc = handler;
