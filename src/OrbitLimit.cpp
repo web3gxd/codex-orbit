@@ -1194,10 +1194,26 @@ void theme() {
                 L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &len);
     dark = !light;
 }
-void refresh() {
-    checkNews();
+time_t lastAttempt = 0;
+bool fastPoll(const News &feed, const ResetAlert &alert, time_t now) {
+    auto pending = [&](const Event &e) {
+        return !e.bank && !e.id.empty() && e.at > 0 && e.at <= now + 30 && now - e.at < 1200 &&
+               !alert.sameAnnouncement(e);
+    };
+    return pending(feed.latest) || pending(feed.plan);
+}
+void scheduleChecks() {
+    if (fastPoll(news, personal, time(nullptr)))
+        SetTimer(wnd, 3, 30000, nullptr);
+    else
+        KillTimer(wnd, 3);
+}
+void refresh(bool feed = true) {
+    if (feed)
+        checkNews();
     if (busy)
         return;
+    lastAttempt = time(nullptr);
     busy = true;
     present(false, true);
     if (!QueueUserWorkItem(
@@ -1219,6 +1235,8 @@ void refresh() {
     }
 }
 void popup() {
+    if (time(nullptr) - lastAttempt >= 10)
+        refresh(false);
     POINT p;
     GetCursorPos(&p);
     NOTIFYICONIDENTIFIER id{sizeof id, wnd, 1};
@@ -1332,11 +1350,20 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_TIMER:
         if (w == 2)
             present(false);
-        else
-            refresh();
+        else if (w == 3) {
+            if (!fastPoll(news, personal, time(nullptr)))
+                KillTimer(wnd, 3);
+            else if (time(nullptr) - lastAttempt >= 15)
+                refresh(false);
+        } else if (w == 1) {
+            checkNews();
+            if (time(nullptr) - lastAttempt >= 10)
+                refresh(false);
+        }
         return 0;
     case FeedReady:
         receive();
+        scheduleChecks();
         present();
         return 0;
     case Done:
@@ -1358,6 +1385,7 @@ LRESULT CALLBACK handler(HWND h, UINT m, WPARAM w, LPARAM l) {
             dataNow = {};
         save();
         icon();
+        scheduleChecks();
         present();
         return 0;
     case WM_APP + 10:
@@ -1634,6 +1662,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR args, int) {
         assert(resetDetected(testWeek, newWeek));
         ResetAlert sent{newWeek.key, newWeek.reset, now, 1};
         assert(sent.matches(newWeek) && !sent.matches(oldWeek));
+        News signal{};
+        signal.latest = {L"test", false, now - 660};
+        assert(fastPoll(signal, {}, now) && !fastPoll(signal, sent, now));
+        assert(!fastPoll(signal, {}, now + 540));
+        signal.latest.bank = true;
+        assert(!fastPoll(signal, {}, now));
+        signal.plan = {L"planned", false, now + 20};
+        assert(fastPoll(signal, {}, now) && !fastPoll(signal, {}, now - 60));
         assert(sent.sameAnnouncement({L"test", false, now + 1200}) &&
                !sent.sameAnnouncement({L"test", true, now + 1200}));
         assert(acceptReading(oldWeek, newWeek, {}));

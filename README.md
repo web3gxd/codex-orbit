@@ -23,9 +23,11 @@ Orbit puts your remaining weekly Codex allowance next to the clock. Hover for th
 2. [Download Orbit](https://github.com/web3gxd/codex-orbit/releases/latest/download/Orbit-Windows-x64.zip), unzip it to a permanent folder and open **OrbitLimit.exe** in File Explorer.
 3. Drag the ring from the hidden icons menu to your taskbar. Orbit starts quietly in the tray when you sign in. To turn this off, right-click the ring and uncheck **Open at login**.
 
-Orbit checks every five minutes through the installed Codex CLI. Checks make no model calls. If your CLI lives elsewhere, set `ORBIT_CODEX_EXE` to the full path of `codex.exe` before starting Orbit.
+Orbit normally checks every five minutes through the installed Codex CLI. Opening the panel refreshes usage if the last check started at least 10 seconds ago. Checks make no model calls. If your CLI lives elsewhere, set `ORBIT_CODEX_EXE` to the full path of `codex.exe` before starting Orbit.
 
 If you start Orbit from a Codex thread, it asks File Explorer to launch the tray app independently. On the first desktop launch, Orbit can import its previous usage history and alert records from the Codex package. Check **Open at login** and **Notification sound** after switching to the desktop profile.
+
+Around a scheduled or newly announced regular reset, Orbit checks your account every 30 seconds until it detects the reset or 20 minutes have passed since the reported time. Banked resets keep the normal polling interval.
 
 ## A little help with pacing
 
